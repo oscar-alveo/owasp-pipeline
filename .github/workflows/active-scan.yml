@@ -1,0 +1,11 @@
+name: Active Scan
+on:
+  workflow_dispatch:
+jobs:
+  active-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exigir alcance firmado
+        run: |
+          test -f scope.md && grep -q "ALCANCE_FIRMADO: SI" scope.md

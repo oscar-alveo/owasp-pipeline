@@ -1,0 +1,12 @@
+name: PR Scan
+on:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verificar estructura y alcance
+        run: |
+          test -f scope.md && grep -q "ALCANCE_FIRMADO: SI" scope.md

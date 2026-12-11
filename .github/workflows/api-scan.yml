@@ -1,0 +1,13 @@
+name: API Scan
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+jobs:
+  api-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verificar especificacion OpenAPI
+        run: |
+          test -f openapi.yaml
