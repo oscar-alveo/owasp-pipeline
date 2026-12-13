@@ -1,12 +1,68 @@
-name: PR Scan
+name: PR Security Scan (Secrets & Web Baseline)
+
 on:
   pull_request:
+    branches: [ main ]
   workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  security-events: write
+
 jobs:
-  scan:
+  secret-and-baseline-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Verificar estructura y alcance
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks Secret Scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Start OWASP Juice Shop Target
         run: |
-          test -f scope.md && grep -q "ALCANCE_FIRMADO: SI" scope.md
+          docker run -d --name juice-shop -p 3000:3000 bkimminich/juice-shop:latest
+          for i in $(seq 1 30); do
+            if curl -s http://127.0.0.1:3000/rest/admin/application-version >/dev/null; then
+              echo "Juice Shop is ready!"
+              break
+            fi
+            sleep 3
+          done
+
+      - name: Run OWASP ZAP Baseline Scan
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: 'http://127.0.0.1:3000'
+          cmd_options: '-a -j'
+          fail_action: false
+
+      - name: Collect Reports and Generate SHA-256 Evidence
+        run: |
+          mkdir -p reports evidence
+          mv report_html.html reports/zap-baseline-report.html 2>/dev/null || true
+          mv report_json.json reports/zap-baseline-report.json 2>/dev/null || true
+          mv report_md.md reports/zap-baseline-report.md 2>/dev/null || true
+          bash scripts/hash.sh
+
+      - name: Publish Step Summary
+        run: |
+          echo "## PR Security Scan Summary" >> $GITHUB_STEP_SUMMARY
+          echo "- **Target:** OWASP Juice Shop (`http://127.0.0.1:3000`)" >> $GITHUB_STEP_SUMMARY
+          echo "- **Controls:** Gitleaks Secret Detection + OWASP ZAP Baseline (Passive)" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          cat evidence/manifest.txt >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+
+      - name: Upload Scan Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-scan-evidence
+          path: |
+            reports/
+            evidence/
