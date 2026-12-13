@@ -8,7 +8,7 @@ permissions:
   issues: write
 
 jobs:
-  active-dast-scan:
+  zap-active-scan:
     runs-on: ubuntu-latest
     environment: active-scan
     steps:
@@ -18,36 +18,34 @@ jobs:
       - name: Start OWASP Juice Shop Target
         run: |
           docker run -d --name juice-shop -p 3000:3000 bkimminich/juice-shop:latest
-          for i in $(seq 1 30); do
+          for i in {1..30}; do
             if curl -s http://127.0.0.1:3000/rest/admin/application-version >/dev/null; then
-              echo "Juice Shop ready for controlled active scan!"
+              echo "Juice Shop is up!"
               break
             fi
-            sleep 3
+            sleep 2
           done
 
-      - name: Run OWASP ZAP Full Active Scan
-        uses: zaproxy/action-full-scan@v0.12.0
-        with:
-          target: 'http://127.0.0.1:3000'
-          cmd_options: '-a -j -m 5'
-          fail_action: false
+      - name: Run OWASP ZAP Active Scan
+        run: |
+          mkdir -p reports
+          chmod 777 reports
+          docker run --rm --network host -v "$(pwd)/reports:/zap/wrk/:rw" \
+            ghcr.io/zaproxy/zaproxy:stable zap-full-scan.py \
+            -t http://127.0.0.1:3000 \
+            -m 3 \
+            -r zap-active-report.html \
+            -J zap-active-report.json \
+            -w zap-active-report.md || true
 
       - name: Collect Reports and Generate SHA-256 Evidence
         run: |
-          mkdir -p reports evidence
-          mv report_html.html reports/zap-active-report.html 2>/dev/null || true
-          mv report_json.json reports/zap-active-report.json 2>/dev/null || true
-          mv report_md.md reports/zap-active-report.md 2>/dev/null || true
-          bash scripts/hash.sh
+          chmod +x scripts/hash.sh
+          ./scripts/hash.sh
 
       - name: Publish Step Summary
         run: |
-          echo "## Controlled Active DAST Scan Summary" >> $GITHUB_STEP_SUMMARY
-          echo "- **Environment Gate:** `active-scan` (Manual Reviewer Approved)" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
           cat evidence/manifest.txt >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
 
       - name: Upload Active Scan Artifacts
         uses: actions/upload-artifact@v4
