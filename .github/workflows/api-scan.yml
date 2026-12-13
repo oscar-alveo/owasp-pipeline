@@ -36,6 +36,7 @@ jobs:
       - name: Run OWASP ZAP API Scan
         uses: zaproxy/action-api-scan@v0.8.0
         with:
+          artifact_name: ""
           target: 'http://127.0.0.1:3000/api-docs/swagger.json'
           format: openapi
           fail_action: false
